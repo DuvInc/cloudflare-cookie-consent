@@ -211,6 +211,22 @@ test('check-wiring: a site helper that happens to be called withConsent is not a
   }
 });
 
+test('check-wiring: a cloudflare.config.ts (cf CLI) bound to the shared database passes, and one without fails', () => {
+  const config = (binding) => `export default () => ({ worker: { name: "site", env: { ${binding} } } });\n`;
+  const ok = site({ 'cloudflare.config.ts': config('DB: { type: "d1", name: "duv-consent", id: "11111111-1111-1111-1111-111111111111" }'), 'package.json': PKG_OK });
+  const bad = site({ 'cloudflare.config.ts': config('OTHER: { type: "d1", name: "other", id: "x" }'), 'package.json': PKG_OK });
+  try {
+    const pass = run('check-consent-wiring.mjs', '--root', ok, '--package', join(ok, 'package.json'), '--wrangler', join(ok, 'cloudflare.config.ts'));
+    assert.equal(pass.status, 0, pass.stderr);
+    const fail = run('check-consent-wiring.mjs', '--root', bad, '--package', join(bad, 'package.json'), '--wrangler', join(bad, 'cloudflare.config.ts'));
+    assert.equal(fail.status, 1);
+    assert.match(fail.stderr, /no D1 binding named DB or CONSENT_DB on database "duv-consent"/);
+  } finally {
+    rmSync(ok, { recursive: true });
+    rmSync(bad, { recursive: true });
+  }
+});
+
 test('check-wiring: the app binding CONSENT_DB counts (its DB is the product database)', () => {
   const dir = site({
     'wrangler.jsonc': '{ "d1_databases": [ { "binding": "DB", "database_name": "product", "database_id": "a" }, { "binding": "CONSENT_DB", "database_name": "duv-consent", "database_id": "b" } ] }',

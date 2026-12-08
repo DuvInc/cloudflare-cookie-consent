@@ -320,7 +320,7 @@ Apply a new migration **before** any Worker runs the engine version that needs i
 fails its INSERT (the visitor is not affected, the proof row is lost) against a
 database without it. A site on `cloudflare-cookie-consent` can run
 `node node_modules/cloudflare-cookie-consent/scripts/check-consent-wiring.mjs --wrangler wrangler.jsonc`
-in its checks: it fails when no `DB` or `CONSENT_DB` binding names the shared
+in its checks (`--wrangler cloudflare.config.ts` for a site on the `cf` CLI, Node 22.18 or later): it fails when no `DB` or `CONSENT_DB` binding names the shared
 database, when a local copy of the engine appears in the repo, and when the
 dependency is not pinned to a tag or a commit.
 

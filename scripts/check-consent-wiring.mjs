@@ -3,10 +3,12 @@
  * Fails when a site is not wired the way every site must be.
  *
  *   node node_modules/cloudflare-cookie-consent/scripts/check-consent-wiring.mjs \
- *     --wrangler wrangler.jsonc [--wrangler apps/docs/wrangler.jsonc ...] \
+ *     --wrangler wrangler.jsonc [--wrangler apps/docs/cloudflare.config.ts ...] \
  *     [--package package.json] [--root .] [--root ../../shared] [--database duv-consent] [--bindings DB,CONSENT_DB]
  *
  * `--root` may be repeated: every folder scanned for a local copy of the engine.
+ * `--wrangler` takes a Wrangler file or a `cloudflare.config.ts` (the `cf` CLI's config, read in its
+ * `production` mode). Node 22.18 or later imports the TypeScript file itself.
  *
  * Three things go wrong here without a sound, which is why they are checked:
  *
@@ -23,6 +25,7 @@
  */
 import { existsSync, readFileSync, readdirSync, statSync } from 'node:fs';
 import { join, relative, resolve } from 'node:path';
+import { pathToFileURL } from 'node:url';
 
 const argv = process.argv.slice(2);
 const many = (name) => argv.flatMap((a, i) => (a === name ? [argv[i + 1]] : []));
@@ -62,6 +65,20 @@ function parseJsonc(text) {
   return JSON.parse(out.replace(/,(\s*[}\]])/g, '$1'));
 }
 
+/**
+ * A `cloudflare.config.ts` (the `cf` CLI), as the `d1_databases` list a Wrangler file would hold.
+ * Its D1 bindings are `env.<NAME> = { type: "d1", name, id }`.
+ */
+async function readCfConfig(path) {
+  let config = (await import(pathToFileURL(path).href)).default;
+  if (typeof config === 'function') config = await config({ mode: 'production', isPreview: false });
+  const env = (await config)?.worker?.env ?? {};
+  const d1_databases = Object.entries(env)
+    .filter(([, value]) => value?.type === 'd1')
+    .map(([binding, value]) => ({ binding, database_name: value.name, database_id: value.id }));
+  return { d1_databases };
+}
+
 const problems = [];
 
 for (const file of wranglers) {
@@ -72,9 +89,9 @@ for (const file of wranglers) {
   }
   let config;
   try {
-    config = parseJsonc(readFileSync(path, 'utf8'));
+    config = /\.[cm]?ts$/.test(path) ? await readCfConfig(path) : parseJsonc(readFileSync(path, 'utf8'));
   } catch (error) {
-    problems.push(`${file}: cannot be read as wrangler config (${error.message})`);
+    problems.push(`${file}: cannot be read as a Worker config (${error.message})`);
     continue;
   }
   const bound = (config.d1_databases ?? []).filter((d) => bindings.includes(d.binding) && d.database_name === database);
@@ -134,4 +151,4 @@ if (problems.length) {
   console.error(`\n${problems.length} problem${problems.length > 1 ? 's' : ''}.`);
   process.exit(1);
 }
-console.log(`consent wiring ok: ${wranglers.length} wrangler file${wranglers.length > 1 ? 's' : ''} on "${database}", ${engine} imported, no local copy.`);
+console.log(`consent wiring ok: ${wranglers.length} Worker config${wranglers.length > 1 ? 's' : ''} on "${database}", ${engine} imported, no local copy.`);
