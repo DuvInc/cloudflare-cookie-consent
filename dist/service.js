@@ -295,7 +295,10 @@ export function createConsent(config               , deps                    = {
     /* Moving to a shared cookie leaves a host-only one behind on this host
      * (from before the site shared its choice): expire it, or the two would
      * coexist. */
-    if (domain) headers.append('set-cookie', expireHostOnlyConsent(secure));
+    if (domain) {
+      headers.append('set-cookie', expireHostOnlyConsent(secure));
+      headers.append('set-cookie', expireWithdrawn(secure));
+    }
     return Response.json({ granted: ['essential', ...granted], id: decision.id, at: decision.at }, { headers });
   }
 

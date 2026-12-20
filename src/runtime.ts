@@ -152,9 +152,12 @@ function setSaving(on){
 function save(granted){
   if(saving)return;
   var lost=lostBy(granted).length>0;
-  /* A withdrawal holds from the tap, whatever happens to the request: see
-   * WITHDRAWN_COOKIE. The server removes it with its answer. */
-  if(lost)document.cookie='__consent_withdrawn=1; Path=/; Max-Age=15724800; SameSite=Lax'
+  /* A no holds from the tap, whatever happens to the request: see
+   * WITHDRAWN_COOKIE. The server removes it with its answer. On every answer
+   * that leaves a category out, not only on what this page knew as granted:
+   * another tab may have said yes since it loaded. */
+  var refuses=S.categories.some(function(c){return granted.indexOf(c)<0});
+  if(refuses)document.cookie='__consent_withdrawn=1; Path=/; Max-Age=15724800; SameSite=Lax'
     +(S.cookieDomain?'; Domain='+S.cookieDomain:'')+(location.protocol==='https:'?'; Secure':'');
   setSaving(true);
   if(root)root.hidden=true;

@@ -165,6 +165,12 @@ for (const [name, fail] of [
   });
 }
 
+test('a refusal holds even when another tab said yes after this page loaded', async () => {
+  const p = page({ jar: jarWithYes() });
+  p.tap('reject'); p.calls[0].fail(); await settle(); await settle();
+  assert.equal(await blockedNext(p.jar), 3);
+});
+
 test('a first refusal that could not be recorded is still a refusal', async () => {
   const p = page();
   p.tap('reject'); p.calls[0].fail(); await settle(); await settle();
