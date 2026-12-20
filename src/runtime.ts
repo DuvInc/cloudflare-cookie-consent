@@ -1,6 +1,6 @@
 /**
- * The script that ships to the browser, about 5.9 KB once the comments below
- * are stripped (see `RUNTIME`), 2.1 KB gzipped.
+ * The script that ships to the browser, about 7 KB once the comments below
+ * are stripped (see `RUNTIME`), 2.4 KB gzipped.
  * Three jobs and nothing else: take the click, tell the server, and bring the
  * blocked scripts back to life without a reload.
  *
@@ -104,10 +104,7 @@ function sweep(granted){
 
 function apply(granted){
   /* What the visitor REMOVES, compared with what they had granted. */
-  var lost=[];
-  for(var li=0;li<S.granted.length;li++){
-    if(S.granted[li]!=='essential'&&granted.indexOf(S.granted[li])<0)lost.push(S.granted[li]);
-  }
+  var lost=lostBy(granted);
 
   S.granted=granted;
   S.swept=sweep(granted);
@@ -119,6 +116,7 @@ function apply(granted){
    * a choice without a reload is to be told. Measured: without this event the
    * app tracker stayed dead until the next navigation. */
   document.dispatchEvent(new CustomEvent('cookie-consent',{detail:{granted:granted.slice()}}));
+  syncBoxes();
   syncPanel();
 
   /* A withdrawal needs a reload, and that is not a nicety. Measured on a
@@ -131,29 +129,62 @@ function apply(granted){
   if(lost.length)location.reload();
 }
 
+/* Categories the visitor had granted and is now taking back. */
+function lostBy(granted){
+  return S.granted.filter(function(c){return c!=='essential'&&granted.indexOf(c)<0});
+}
+
+/* The buttons of the preferences page stay on screen while the answer is on
+ * its way: they must not look ready and ignore the click. */
+var saving=false;
+function setSaving(on){
+  saving=on;
+  var b=document.querySelectorAll('#cc-preferences [data-act]');
+  for(var i=0;i<b.length;i++)b[i].disabled=on;
+}
+
 /* The banner leaves on the tap, not on the answer. Measured in a replay on a
  * slow phone: it stayed 6.6 s after the first tap, the visitor tapped three
  * times, and the proof log got three rows for one decision. What the choice
  * DOES (tags, sweep, reload) still waits for the server, which writes the
- * cookie: reloading earlier would bring back the old choice.
+ * cookie.
  * keepalive: the visitor may follow a link before the answer comes back. */
-var saving=false;
 function save(granted){
   if(saving)return;
-  saving=true;
+  var lost=lostBy(granted).length>0;
+  /* A withdrawal holds from the tap, whatever happens to the request: see
+   * WITHDRAWN_COOKIE. The server removes it with its answer. */
+  if(lost)document.cookie='__consent_withdrawn=1; Path=/; Max-Age=15724800; SameSite=Lax'
+    +(S.cookieDomain?'; Domain='+S.cookieDomain:'')+(location.protocol==='https:'?'; Secure':'');
+  setSaving(true);
   if(root)root.hidden=true;
+  var stop=typeof AbortController==='function'?new AbortController():null;
+  var timer=setTimeout(function(){if(stop)stop.abort()},15000);
   fetch('/api/consent',{
     method:'POST',headers:{'Content-Type':'application/json'},keepalive:true,
+    signal:stop?stop.signal:undefined,
     body:JSON.stringify({granted:granted,locale:S.locale})
-  }).then(function(r){return r.json()}).then(function(d){
+  }).then(function(r){
+    if(!r.ok)throw new Error('consent '+r.status);
+    return r.json();
+  }).then(function(d){
     /* The decision the server just recorded, with its reference. Without this
      * S.consent stayed null after a choice made from the preferences page, and
      * the status line kept announcing that no choice was recorded. */
-    if(d.id)S.consent={id:d.id,at:d.at};
-    return d.granted||granted;
-  }).catch(function(){return granted}).then(function(final){
-    saving=false;
-    apply(final);
+    S.consent={id:d.id,at:d.at};
+    return d.granted;
+  }).catch(function(){
+    /* Not recorded. A refusal is honoured all the same (a withdrawal reloads,
+     * and the marker blocks everything). A yes without its proof is not a yes:
+     * nothing is unblocked and the question comes back. */
+    var kept=granted.filter(function(c){return S.granted.indexOf(c)>=0});
+    return lost||kept.length===granted.length?kept:null;
+  }).then(function(final){
+    clearTimeout(timer);
+    setSaving(false);
+    if(final)return apply(final);
+    syncBoxes();
+    if(root&&!document.getElementById('cc-preferences'))root.hidden=false;
   });
 }
 
@@ -207,6 +238,8 @@ document.addEventListener('keydown',onKey);
 window.cookieConsent={
   granted:function(c){return S.granted.indexOf(c)>=0},
   open:function(){
+    /* A choice is on its way: the buttons would ignore the click. */
+    if(saving)return;
     if(root)return void(root.hidden=false);
     /* Not in the document: this visitor already decided, so the markup was
      * left out of the page. Fetch it now, the only round trip this design
@@ -255,8 +288,13 @@ function syncPanel(){
     line.className='state saved';
     setTimeout(function(){line.className='state'},2000);
   }
+}
 
-  var boxes=mnt.querySelectorAll('.cats input');
+/* The banner and the preferences panel both show the choice in force. The
+ * banner kept the boxes of page load: reopened after "Accept all" on the
+ * preferences page, saving it untouched withdrew everything. */
+function syncBoxes(){
+  var boxes=document.querySelectorAll('#cc-banner .cats input,#cc-preferences .cats input');
   for(var i=0;i<boxes.length;i++){
     if(boxes[i].disabled)continue;
     boxes[i].checked=S.granted.indexOf(boxes[i].value)>=0;
