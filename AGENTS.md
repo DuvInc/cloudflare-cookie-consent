@@ -34,7 +34,7 @@ network.
 | :--- | :--- |
 | `src/service.ts` | `createConsent(config, deps)` returning `{ handleConsentApi, clearConsent, pageRequest, applyConsent }`. The API routes, the D1 write, the response headers |
 | `src/rewrite.ts` | `withConsent`: the HTMLRewriter transform, the head script (Consent Mode), the state object. The only place tags are blocked |
-| `src/cookie.ts` | `__consent`: parse, serialize, expire. Pure |
+| `src/cookie.ts` | `__consent`: parse, serialize, expire; `__consent_withdrawn`, the browser's marker. Pure |
 | `src/runtime.ts` | the browser script, as a string (`RUNTIME_SOURCE`) and without its comments (`RUNTIME`) |
 | `src/ui.ts` | the banner markup and its CSS, from a copy and a theme. Pure |
 | `src/config.ts` | built-in English copy, `COPY_FR` as an example, theme defaults, `resolveCopy`, `resolveTheme` |

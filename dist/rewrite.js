@@ -25,6 +25,8 @@ import { isGranted } from './cookie.js';
                                     
                                     
                              
+                                                                                                 
+                        
                                     
   
 
@@ -88,6 +90,7 @@ function stateScript(
   cookies                          ,
   locale        ,
   copy      ,
+  cookieDomain         ,
 )         {
   return (
     'window.__consentState=' +
@@ -101,6 +104,7 @@ function stateScript(
       granted: ['essential', ...(consent?.granted ?? [])],
       blockedAtEdge,
       cookies,
+      cookieDomain,
       locale,
       copy: {
         recordedOn: copy.recordedOn,
@@ -153,7 +157,7 @@ export function withConsent(response          , o                    )          
   const payload = () =>
     (o.banner ? o.banner(locale) : '') +
     '<script>' +
-    stateScript(consent, o.policyVersion, blockedAtEdge, o.cookies, locale, o.copyFor(locale)) +
+    stateScript(consent, o.policyVersion, blockedAtEdge, o.cookies, locale, o.copyFor(locale), o.cookieDomain) +
     RUNTIME +
     '</script>';
 

@@ -25,6 +25,8 @@ export type WithConsentOptions = {
   cookies: Record<string, string[]>;
   copyFor: (locale: string) => Copy;
   googleConsentMode: boolean;
+  /** The Domain the choice is shared under on this host, for the browser's withdrawal marker. */
+  cookieDomain?: string;
   HTMLRewriter: RewriterConstructor;
 };
 
@@ -88,6 +90,7 @@ function stateScript(
   cookies: Record<string, string[]>,
   locale: string,
   copy: Copy,
+  cookieDomain?: string,
 ): string {
   return (
     'window.__consentState=' +
@@ -101,6 +104,7 @@ function stateScript(
       granted: ['essential', ...(consent?.granted ?? [])],
       blockedAtEdge,
       cookies,
+      cookieDomain,
       locale,
       copy: {
         recordedOn: copy.recordedOn,
@@ -153,7 +157,7 @@ export function withConsent(response: Response, o: WithConsentOptions): Response
   const payload = () =>
     (o.banner ? o.banner(locale) : '') +
     '<script>' +
-    stateScript(consent, o.policyVersion, blockedAtEdge, o.cookies, locale, o.copyFor(locale)) +
+    stateScript(consent, o.policyVersion, blockedAtEdge, o.cookies, locale, o.copyFor(locale), o.cookieDomain) +
     RUNTIME +
     '</script>';
 

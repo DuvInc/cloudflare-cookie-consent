@@ -177,17 +177,20 @@ test('shared cookie Domain: only on the real domain, and the host-only cookie is
   const shared = makeConsent({ cookieDomain: '.example.com' });
   const on = await shared.handleConsentApi(post({ granted: [] }, {}, 'https://docs.example.com/api/consent'), {});
   const cookies = on.headers.getSetCookie();
-  assert.equal(cookies.length, 2);
+  assert.equal(cookies.length, 4);
   assert.match(cookies[0], /Domain=\.example\.com/);
-  assert.doesNotMatch(cookies[1], /Domain=/);
-  assert.match(cookies[1], /Max-Age=0/);
+  assert.match(cookies[1], /^__consent_withdrawn=;.*Max-Age=0.*Domain=\.example\.com/);
+  assert.doesNotMatch(cookies[2], /Domain=/);
+  assert.match(cookies[2], /^__consent=;.*Max-Age=0/);
+  assert.match(cookies[3], /^__consent_withdrawn=;.*Max-Age=0/);
+  assert.doesNotMatch(cookies[3], /Domain=/);
 
   // localhost and *.workers.dev cannot take a Domain they do not belong to.
   for (const host of ['http://localhost:8787', 'https://preview-x.workers.dev', 'https://notexample.com']) {
     const res = await shared.handleConsentApi(post({ granted: [] }, {}, host + '/api/consent'), {});
     const set = res.headers.getSetCookie();
-    assert.equal(set.length, 1, host);
-    assert.doesNotMatch(set[0], /Domain=/, host);
+    assert.equal(set.length, 2, host);
+    for (const line of set) assert.doesNotMatch(line, /Domain=/, host);
   }
 });
 

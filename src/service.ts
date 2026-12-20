@@ -1,4 +1,4 @@
-import { COOKIE, expireHostOnlyConsent, expireSharedConsent, newReference, readConsent, serializeConsent } from './cookie.ts';
+import { COOKIE, expireHostOnlyConsent, expireSharedConsent, expireWithdrawn, newReference, readConsent, serializeConsent } from './cookie.ts';
 import { policyHash, policySnapshot } from './policy.ts';
 import { resolveCopy, resolveTheme } from './config.ts';
 import { withConsent } from './rewrite.ts';
@@ -291,10 +291,14 @@ export function createConsent(config: ConsentConfig, deps: CreateConsentDeps = {
     const headers = new Headers({ 'cache-control': 'no-store' });
     const domain = sharedDomain(url);
     headers.append('set-cookie', serializeConsent(decision, secure, domain));
+    headers.append('set-cookie', expireWithdrawn(secure, domain));
     /* Moving to a shared cookie leaves a host-only one behind on this host
      * (from before the site shared its choice): expire it, or the two would
      * coexist. */
-    if (domain) headers.append('set-cookie', expireHostOnlyConsent(secure));
+    if (domain) {
+      headers.append('set-cookie', expireHostOnlyConsent(secure));
+      headers.append('set-cookie', expireWithdrawn(secure));
+    }
     return Response.json({ granted: ['essential', ...granted], id: decision.id, at: decision.at }, { headers });
   }
 
@@ -331,6 +335,7 @@ export function createConsent(config: ConsentConfig, deps: CreateConsentDeps = {
       cookies,
       copyFor,
       googleConsentMode,
+      cookieDomain: sharedDomain(new URL(request.url)),
       HTMLRewriter: getRewriter(),
     });
     if (!(out.headers.get('content-type') || '').includes('text/html')) return out;

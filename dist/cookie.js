@@ -12,6 +12,16 @@
 
 export const COOKIE = '__consent';
 
+/**
+ * Set by the BROWSER the moment a visitor withdraws, expired by the server with
+ * the answer that records it. `__consent` is HttpOnly, so until that answer the
+ * old "yes" keeps travelling: a visitor who followed a link meanwhile, or whose
+ * request failed, got the next page with every tracker running. Its presence
+ * makes `readConsent` answer "no choice": everything is blocked and the banner
+ * asks again. It can only restrict, so forging it gains nothing.
+ */
+export const WITHDRAWN_COOKIE = '__consent_withdrawn';
+
 export const CATEGORY_IDS               = ['essential', 'analytics', 'marketing'];
 
 /**
@@ -53,6 +63,7 @@ export function readConsent(request         , policyVersion = 1)                
    * one the visitor meant. */
   let best                 = null;
   for (const part of header.split(';').map((p) => p.trim())) {
+    if (part.startsWith(WITHDRAWN_COOKIE + '=')) return null;
     if (!part.startsWith(COOKIE + '=')) continue;
     const parsed = parseConsent(part.slice(COOKIE.length + 1), policyVersion);
     if (parsed && (!best || parsed.at > best.at)) best = parsed;
@@ -119,6 +130,11 @@ export function expireHostOnlyConsent(secure         )         {
 /** Expires the shared cookie. */
 export function expireSharedConsent(secure         , domain        )         {
   return `${COOKIE}=; Path=/; Max-Age=0; SameSite=Lax; HttpOnly; Domain=${domain}` + (secure ? '; Secure' : '');
+}
+
+/** Expires the browser's withdrawal marker, host-only or shared. */
+export function expireWithdrawn(secure         , domain         )         {
+  return `${WITHDRAWN_COOKIE}=; Path=/; Max-Age=0; SameSite=Lax` + (domain ? `; Domain=${domain}` : '') + (secure ? '; Secure' : '');
 }
 
 export function isGranted(consent                , category        )          {

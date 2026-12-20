@@ -38,7 +38,7 @@ const consent = createConsent({
 ```
 
 The engine is 1,289 lines of TypeScript with comments, no npm dependency, and the
-script it adds to a page is **2.1 KB gzipped** (5.9 KB raw). A visitor who has not
+script it adds to a page is **2.4 KB gzipped** (7 KB raw). A visitor who has not
 chosen yet gets the banner on top: **3.8 KB gzipped for both**, in the document,
 so it paints with the first frame and moves nothing.
 
@@ -172,7 +172,7 @@ this engine had drifted apart on the sites that ran it before they all imported 
 
 ```jsonc
 // package.json
-"dependencies": { "cloudflare-cookie-consent": "github:DuvInc/cloudflare-cookie-consent#v0.2.1" }
+"dependencies": { "cloudflare-cookie-consent": "github:DuvInc/cloudflare-cookie-consent#v0.2.2" }
 ```
 
 npm writes `git+ssh` into the lockfile for this shorthand, and `npm ci` still installs
@@ -386,7 +386,7 @@ choice, it starts after "Accept", it is gone after a withdrawal.
 | :--- | :--- |
 | Worker invocations | **One per page view**, because `run_worker_first` sends every document through the Worker. Assets stay on the static layer and are not invoked. |
 | Added bytes, undecided visitor | 3.8 KB gzipped (banner, its CSS, the runtime) |
-| Added bytes, visitor who chose | 2.1 KB gzipped (runtime only) |
+| Added bytes, visitor who chose | 2.4 KB gzipped (runtime only) |
 | Added latency | None to first byte: the rewrite streams |
 | D1 | **One row per decision**, never per page view. Written once, read never by the engine. |
 | npm dependencies | 0 in the package. wrangler is a dev dependency of `example/` only. |
@@ -406,6 +406,11 @@ it without doing anything.
 - **Withdrawing erases the identifier, not only the cookie.** Analytics SDKs also
   persist in `localStorage` (PostHog under keys suffixed `__flags`): the sweep
   clears cookies and `localStorage` keys by prefix, on every parent domain.
+- **A withdrawal holds from the tap.** The consent cookie is `HttpOnly`, so only
+  the server's answer can change it. Until then the browser sets
+  `__consent_withdrawn`, and a Worker that sees it blocks everything: a link
+  followed meanwhile, a dropped connection or a 503 never brings a tracker back.
+- **A yes that could not be recorded activates nothing.** The banner comes back.
 - **A malformed cookie is "no choice", not a 500.** `__consent=%%%%` used to throw
   in `decodeURIComponent` on every page.
 - **A page without `</body>` still gets its banner.** The runtime is injected at
