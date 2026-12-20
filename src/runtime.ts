@@ -131,17 +131,30 @@ function apply(granted){
   if(lost.length)location.reload();
 }
 
+/* The banner leaves on the tap, not on the answer. Measured in a replay on a
+ * slow phone: it stayed 6.6 s after the first tap, the visitor tapped three
+ * times, and the proof log got three rows for one decision. What the choice
+ * DOES (tags, sweep, reload) still waits for the server, which writes the
+ * cookie: reloading earlier would bring back the old choice.
+ * keepalive: the visitor may follow a link before the answer comes back. */
+var saving=false;
 function save(granted){
+  if(saving)return;
+  saving=true;
+  if(root)root.hidden=true;
   fetch('/api/consent',{
-    method:'POST',headers:{'Content-Type':'application/json'},
+    method:'POST',headers:{'Content-Type':'application/json'},keepalive:true,
     body:JSON.stringify({granted:granted,locale:S.locale})
   }).then(function(r){return r.json()}).then(function(d){
     /* The decision the server just recorded, with its reference. Without this
      * S.consent stayed null after a choice made from the preferences page, and
      * the status line kept announcing that no choice was recorded. */
     if(d.id)S.consent={id:d.id,at:d.at};
-    apply(d.granted||granted);
-  }).catch(function(){apply(granted)});
+    return d.granted||granted;
+  }).catch(function(){return granted}).then(function(final){
+    saving=false;
+    apply(final);
+  });
 }
 
 function chosen(scope){
@@ -268,7 +281,9 @@ if(mount){
     if(sum)sum.parentNode.removeChild(sum);
     var sv=mount.querySelector('[data-act="save"]');
     if(sv)sv.style.display='';
-    var h=mount.querySelector('h2');
+    /* Looked for an h2 after the title had become a div: the line that says
+     * which choice is recorded never appeared on any site from 0.2.0 on. */
+    var h=mount.querySelector('.title');
     if(h){
       var p=document.createElement('p');
       p.className='state';
